@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>मेरी टू डू लिस्ट</title>
+<style>
+  body { font-family: -apple-system, sans-serif; background: #f2f4f8; margin: 0; padding: 16px; }
+  .box { max-width: 480px; margin: 0 auto; }
+  h1 { text-align: center; color: #222; }
+  .row { display: flex; gap: 8px; margin-bottom: 12px; }
+  input[type=text] { flex: 1; padding: 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 10px; }
+  button { padding: 12px 14px; font-size: 16px; border: none; border-radius: 10px; background: #3b82f6; color: white; }
+  button.mic { background: #10b981; }
+  button.mic.on { background: #ef4444; }
+  button.lang { background: #6b7280; }
+  ul { list-style: none; padding: 0; }
+  li { background: white; padding: 12px; margin-bottom: 8px; border-radius: 10px; display: flex; align-items: center; gap: 10px; }
+  li span { flex: 1; font-size: 17px; }
+  li.done span { text-decoration: line-through; color: #999; }
+  li button { background: #ef4444; padding: 6px 10px; }
+  #msg { text-align: center; color: #666; min-height: 20px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h1>मेरी टू डू लिस्ट</h1>
+  <div class="row">
+    <input type="text" id="txt" placeholder="नया काम लिखो">
+    <button onclick="addFromBox()">जोड़ो</button>
+  </div>
+  <div class="row">
+    <button class="mic" id="micBtn" onclick="toggleMic()">🎤 बोलो</button>
+    <button class="lang" id="langBtn" onclick="toggleLang()">भाषा: हिंदी</button>
+  </div>
+  <div id="msg"></div>
+  <ul id="list"></ul>
+</div>
+
+<script>
+  var tasks = JSON.parse(localStorage.getItem('tasks') || '[]');
+  var lang = 'hi-IN';
+  var listening = false;
+  var rec = null;
+
+  function save() { localStorage.setItem('tasks', JSON.stringify(tasks)); }
+
+  function show() {
+    var ul = document.getElementById('list');
+    ul.innerHTML = '';
+    tasks.forEach(function(t, i) {
+      var li = document.createElement('li');
+      if (t.done) li.className = 'done';
+      var cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = t.done;
+      cb.onchange = function() { tasks[i].done = cb.checked; save(); show(); };
+      var sp = document.createElement('span');
+      sp.textContent = t.text;
+      var del = document.createElement('button');
+      del.textContent = 'मिटाओ';
+      del.onclick = function() { tasks.splice(i, 1); save(); show(); };
+      li.appendChild(cb); li.appendChild(sp); li.appendChild(del);
+      ul.appendChild(li);
+    });
+  }
+
+  function addTask(text) {
+    text = text.trim();
+    if (!text) return;
+    tasks.push({ text: text, done: false });
+    save(); show();
+  }
+
+  function addFromBox() {
+    var box = document.getElementById('txt');
+    addTask(box.value);
+    box.value = '';
+  }
+
+  function toggleLang() {
+    lang = (lang === 'hi-IN') ? 'en-IN' : 'hi-IN';
+    document.getElementById('langBtn').textContent = 'भाषा: ' + (lang === 'hi-IN' ? 'हिंदी' : 'English');
+  }
+
+  function toggleMic() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var msg = document.getElementById('msg');
+    if (!SR) { msg.textContent = 'इस ब्राउज़र में बोलने की सुविधा नहीं है।'; return; }
+    if (listening) { rec.stop(); return; }
+    rec = new SR();
+    rec.lang = lang;
+    rec.interimResults = false;
+    rec.onstart = function() {
+      listening = true;
+      document.getElementById('micBtn').classList.add('on');
+      document.getElementById('micBtn').textContent = '⏹ सुन रहा हूँ...';
+      msg.textContent = '';
+    };
+    rec.onresult = function(e) { addTask(e.results[0][0].transcript); };
+    rec.onerror = function(e) { msg.textContent = 'दिक्कत आई: ' + e.error; };
+    rec.onend = function() {
+      listening = false;
+      document.getElementById('micBtn').classList.remove('on');
+      document.getElementById('micBtn').textContent = '🎤 बोलो';
+    };
+    rec.start();
+  }
+
+  show();
+</script>
+</body>
+</html>
