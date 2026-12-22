@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>रनर गेम</title>
+<style>
+  html, body { margin: 0; padding: 0; background: #f7f7f7; font-family: -apple-system, sans-serif; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  #wrap { max-width: 640px; margin: 0 auto; padding: 8px; }
+  canvas { width: 100%; height: auto; background: #fff; border: 2px solid #333; border-radius: 8px; display: block; }
+  #info { text-align: center; color: #333; margin: 6px 0; font-size: 15px; }
+  #duck { width: 100%; padding: 16px; margin-top: 8px; font-size: 18px; border: none; border-radius: 10px; background: #3b82f6; color: white; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="info">स्क्रीन पर छुओ: कूदो। नीला बटन दबाकर रखो: झुको।</div>
+  <canvas id="c" width="640" height="240"></canvas>
+  <button id="duck">झुको (दबाकर रखो)</button>
+</div>
+
+<script>
+  var cv = document.getElementById('c');
+  var ctx = cv.getContext('2d');
+  var W = cv.width, H = cv.height, GROUND = 190;
+
+  var player, obstacles, speed, score, best, alive, started, frame, ducking;
+  best = Number(localStorage.getItem('best') || 0);
+
+  function reset() {
+    player = { x: 60, y: GROUND, vy: 0, w: 28, h: 50 };
+    obstacles = [];
+    speed = 5;
+    score = 0;
+    frame = 0;
+    alive = true;
+    ducking = false;
+  }
+  reset();
+  started = false;
+
+  function jump() {
+    if (!started) { started = true; reset(); return; }
+    if (!alive) { reset(); return; }
+    if (player.y >= GROUND) { player.vy = -13; }
+  }
+
+  cv.addEventListener('touchstart', function(e) { e.preventDefault(); jump(); }, { passive: false });
+  cv.addEventListener('mousedown', jump);
+  document.addEventListener('keydown', function(e) {
+    if (e.code === 'Space' || e.code === 'ArrowUp') { e.preventDefault(); jump(); }
+    if (e.code === 'ArrowDown') ducking = true;
+  });
+  document.addEventListener('keyup', function(e) { if (e.code === 'ArrowDown') ducking = false; });
+
+  var db = document.getElementById('duck');
+  db.addEventListener('touchstart', function(e) { e.preventDefault(); ducking = true; }, { passive: false });
+  db.addEventListener('touchend', function(e) { e.preventDefault(); ducking = false; }, { passive: false });
+  db.addEventListener('mousedown', function() { ducking = true; });
+  db.addEventListener('mouseup', function() { ducking = false; });
+
+  function addObstacle() {
+    var last = obstacles[obstacles.length - 1];
+    var gap = 260 + Math.random() * 220;
+    if (last && W - last.x < gap) return;
+    if (score > 150 && Math.random() < 0.35) {
+      var high = Math.random() < 0.5;
+      obstacles.push({ type: 'missile', x: W + 20, y: high ? GROUND - 95 : GROUND - 40, w: 44, h: 14 });
+    } else {
+      var big = Math.random() < 0.5;
+      obstacles.push({ type: 'rock', x: W + 20, y: GROUND, w: big ? 50 : 32, h: big ? 42 : 26 });
+    }
+  }
+
+  function hit(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.top < b.y_bottom && a.bottom > b.y_top;
+  }
+
+  function update() {
+    if (!started || !alive) return;
+    frame++;
+    score = Math.floor(frame / 6);
+    speed = 5 + score / 120;
+
+    player.vy += 0.75;
+    player.y += player.vy;
+    if (player.y > GROUND) { player.y = GROUND; player.vy = 0; }
+
+    addObstacle();
+    obstacles.forEach(function(o) { o.x -= speed * (o.type === 'missile' ? 1.35 : 1); });
+    obstacles = obstacles.filter(function(o) { return o.x + o.w > -10; });
+
+    var ph = (ducking && player.y >= GROUND) ? 26 : player.h;
+    var me = { x: player.x + 4, w: player.w - 8, top: player.y - ph + 4, bottom: player.y };
+    for (var i = 0; i < obstacles.length; i++) {
+      var o = obstacles[i];
+      var ob = { x: o.x + 3, w: o.w - 6, y_top: 0, y_bottom: 0 };
+      if (o.type === 'rock') { ob.y_top = o.y - o.h + 3; ob.y_bottom = o.y; }
+      else { ob.y_top = o.y - o.h; ob.y_bottom = o.y; }
+      if (hit(me, ob)) {
+        alive = false;
+        if (score > best) { best = score; localStorage.setItem('best', best); }
+      }
+    }
+  }
+
+  function drawMan() {
+    var x = player.x, y = player.y;
+    var stand = !(ducking && y >= GROUND);
+    ctx.fillStyle = '#222';
+    if (stand) {
+      ctx.beginPath(); ctx.arc(x + 14, y - 42, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(x + 8, y - 34, 12, 20);
+      var leg = Math.floor(frame / 5) % 2 === 0;
+      if (y < GROUND) { ctx.fillRect(x + 6, y - 14, 6, 14); ctx.fillRect(x + 16, y - 14, 6, 10); }
+      else if (leg) { ctx.fillRect(x + 6, y - 14, 6, 14); ctx.fillRect(x + 16, y - 14, 6, 8); }
+      else { ctx.fillRect(x + 6, y - 14, 6, 8); ctx.fillRect(x + 16, y - 14, 6, 14); }
+    } else {
+      ctx.beginPath(); ctx.arc(x + 20, y - 20, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillRect(x + 2, y - 16, 22, 10);
+      ctx.fillRect(x + 2, y - 6, 8, 6);
+      ctx.fillRect(x + 16, y - 6, 8, 6);
+    }
+  }
+
+  function drawObstacle(o) {
+    if (o.type === 'rock') {
+      ctx.fillStyle = '#6b7280';
+      ctx.beginPath();
+      ctx.moveTo(o.x, o.y);
+      ctx.lineTo(o.x + o.w * 0.35, o.y - o.h);
+      ctx.lineTo(o.x + o.w * 0.6, o.y - o.h * 0.7);
+      ctx.lineTo(o.x + o.w, o.y);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#b91c1c';
+      ctx.fillRect(o.x + 8, o.y - o.h, o.w - 8, o.h);
+      ctx.beginPath();
+      ctx.moveTo(o.x, o.y - o.h / 2);
+      ctx.lineTo(o.x + 10, o.y - o.h);
+      ctx.lineTo(o.x + 10, o.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#f59e0b';
+      var fl = 6 + (frame % 6);
+      ctx.fillRect(o.x + o.w, o.y - o.h + 3, fl, o.h - 6);
+    }
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.strokeStyle = '#555';
+    ctx.beginPath(); ctx.moveTo(0, GROUND + 1); ctx.lineTo(W, GROUND + 1); ctx.stroke();
+    drawMan();
+    obstacles.forEach(drawObstacle);
+    ctx.fillStyle = '#333';
+    ctx.font = '16px sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText('स्कोर ' + score + '   सबसे अच्छा ' + best, W - 10, 24);
+    ctx.textAlign = 'center';
+    if (!started) { ctx.font = '22px sans-serif'; ctx.fillText('शुरू करने के लिए छुओ', W / 2, 100); }
+    if (started && !alive) { ctx.font = '24px sans-serif'; ctx.fillText('खेल खत्म। फिर से खेलने के लिए छुओ', W / 2, 100); }
+  }
+
+  function loop() { update(); draw(); requestAnimationFrame(loop); }
+  loop();
+</script>
+</body>
+</html>
